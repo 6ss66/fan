@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>干饭随机转盘 · 泰华公寓美食</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+        }
+        body {
+            background: #f5f3f0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .container {
+            max-width: 560px;
+            width: 100%;
+            background: #ffffff;
+            border-radius: 40px 40px 32px 32px;
+            padding: 24px 20px 32px;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.08);
+            transition: all 0.2s;
+        }
+        /* 结果展示区 */
+        .result-area {
+            background: #faf8f6;
+            border-radius: 60px;
+            padding: 16px 20px;
+            margin-bottom: 24px;
+            border: 1px solid #eeeae5;
+            min-height: 88px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+        .result-label {
+            font-size: 13px;
+            letter-spacing: 2px;
+            color: #a79e94;
+            font-weight: 500;
+        }
+        .result-food {
+            font-size: 26px;
+            font-weight: 700;
+            color: #2c2a28;
+            margin: 4px 0 2px;
+            line-height: 1.3;
+        }
+        .result-shop {
+            font-size: 15px;
+            color: #547da7;
+            font-weight: 500;
+            letter-spacing: 0.3px;
+        }
+        /* 转盘容器 */
+        .wheel-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 440px;
+            margin: 0 auto 28px;
+            aspect-ratio: 1/1;
+        }
+        #wheelCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.12), 0 0 0 6px #fff, 0 0 0 8px #e0d8d0;
+            background: #e8e0d8;
+            transition: transform 4s cubic-bezier(0.17, 0.67, 0.24, 0.99);
+            cursor: pointer;
+        }
+        /* 固定指针 */
+        .pointer {
+            position: absolute;
+            top: -8px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20;
+            width: 0;
+            height: 0;
+            border-left: 18px solid transparent;
+            border-right: 18px solid transparent;
+            border-top: 36px solid #d63e3e;
+            filter: drop-shadow(0 3px 4px rgba(0,0,0,0.2));
+        }
+        .pointer::after {
+            content: '';
+            position: absolute;
+            top: -40px;
+            left: -10px;
+            width: 20px;
+            height: 20px;
+            background: #d63e3e;
+            border-radius: 50%;
+            box-shadow: 0 0 0 4px #faf8f6;
+        }
+        .btn-start {
+            background: #d63e3e;
+            border: none;
+            color: white;
+            font-size: 20px;
+            font-weight: 600;
+            padding: 16px 28px;
+            border-radius: 60px;
+            width: 80%;
+            max-width: 280px;
+            margin: 8px auto 0;
+            display: block;
+            letter-spacing: 1px;
+            box-shadow: 0 4px 0 #a52a2a;
+            transition: all 0.08s linear;
+            touch-action: manipulation;
+        }
+        .btn-start:active {
+            transform: scale(0.96);
+            box-shadow: 0 2px 0 #a52a2a;
+        }
+        .btn-start:disabled {
+            opacity: 0.6;
+            transform: scale(0.98);
+            box-shadow: 0 2px 0 #7a4a4a;
+            pointer-events: none;
+        }
+        .footer-tip {
+            margin-top: 20px;
+            color: #b4aaa0;
+            font-size: 13px;
+        }
+        @media (max-width: 480px) {
+            .result-food { font-size: 22px; }
+            .container { padding: 16px 12px 24px; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <!-- 结果展示 -->
+    <div class="result-area" id="resultArea">
+        <div class="result-label">🍜 今日干饭选择</div>
+        <div class="result-food" id="foodDisplay">点击转盘</div>
+        <div class="result-shop" id="shopDisplay">✨ 上百道美食等你翻牌</div>
+    </div>
+
+    <!-- 转盘 + 指针 -->
+    <div class="wheel-wrapper">
+        <canvas id="wheelCanvas" width="600" height="600"></canvas>
+        <div class="pointer"></div>
+    </div>
+
+    <!-- 按钮 -->
+    <button class="btn-start" id="spinBtn">🎲 开始转动</button>
+    <div class="footer-tip">📍 苏州市吴江区流虹路 · 泰华公寓407周边</div>
+</div>
+<script>
+    (function(){
+        // ---------- 120道美食数据 ----------
+        const foodList = [
+            // 余记烧鸭猪脚饭 (15)
+            {food:"招牌烧鸭单饭", shop:"余记烧鸭猪脚饭"},
+            {food:"隆江卤猪脚饭", shop:"余记烧鸭猪脚饭"},
+            {food:"蜜汁叉烧饭", shop:"余记烧鸭猪脚饭"},
+            {food:"烧鸭拼叉烧双拼饭", shop:"余记烧鸭猪脚饭"},
+            {food:"卤鸡腿单人饭", shop:"余记烧鸭猪脚饭"},
+            {food:"卤大肠盖饭", shop:"余记烧鸭猪脚饭"},
+            {food:"白切鸡套餐饭", shop:"余记烧鸭猪脚饭"},
+            {food:"烧鹅拼猪脚饭", shop:"余记烧鸭猪脚饭"},
+            {food:"卤蛋烧鸭饭", shop:"余记烧鸭猪脚饭"},
+            {food:"手撕鸡拌饭", shop:"余记烧鸭猪脚饭"},
+            {food:"烧鸭青菜例汤套餐", shop:"余记烧鸭猪脚饭"},
+            {food:"叉烧滑蛋饭", shop:"余记烧鸭猪脚饭"},
+            {food:"卤五花肉盖饭", shop:"余记烧鸭猪脚饭"},
+            {food:"双拼素菜米饭套餐", shop:"余记烧鸭猪脚饭"},
+            {food:"广式萝卜牛腩饭", shop:"余记烧鸭猪脚饭"},
+            // 喜杨杨快餐 (15)
+            {food:"香菇滑鸡饭", shop:"喜杨杨快餐"},
+            {food:"红烧大排套餐", shop:"喜杨杨快餐"},
+            {food:"清蒸爆鱼盒饭", shop:"喜杨杨快餐"},
+            {food:"酱香酱鸭一荤两素", shop:"喜杨杨快餐"},
+            {food:"白斩鸡单人餐", shop:"喜杨杨快餐"},
+            {food:"红烧鸡块套餐", shop:"喜杨杨快餐"},
+            {food:"家常番茄炒蛋盖饭", shop:"喜杨杨快餐"},
+            {food:"清炒土豆丝配米饭", shop:"喜杨杨快餐"},
+            {food:"水蒸蛋套餐", shop:"喜杨杨快餐"},
+            {food:"莴笋炒肉片盖饭", shop:"喜杨杨快餐"},
+            {food:"香菇青菜盖饭", shop:"喜杨杨快餐"},
+            {food:"冬瓜丸子汤套餐", shop:"喜杨杨快餐"},
+            {food:"梅菜扣肉盒饭", shop:"喜杨杨快餐"},
+            {food:"糖醋里脊套餐", shop:"喜杨杨快餐"},
+            {food:"百叶烧肉盖饭", shop:"喜杨杨快餐"},
+            // 万家小厨泰华店 (15)
+            {food:"经典铁板蛋炒饭", shop:"万家小厨泰华店"},
+            {food:"扬州什锦炒饭", shop:"万家小厨泰华店"},
+            {food:"香肠鸡蛋炒饭", shop:"万家小厨泰华店"},
+            {food:"牛肉铁板炒饭", shop:"万家小厨泰华店"},
+            {food:"奥尔良鸡排炒饭", shop:"万家小厨泰华店"},
+            {food:"香菇肉丝炒米粉", shop:"万家小厨泰华店"},
+            {food:"土豆牛肉铁板饭", shop:"万家小厨泰华店"},
+            {food:"黑椒猪排铁板饭", shop:"万家小厨泰华店"},
+            {food:"滑蛋虾仁炒饭", shop:"万家小厨泰华店"},
+            {food:"青菜火腿蛋炒饭", shop:"万家小厨泰华店"},
+            {food:"咖喱鸡肉铁板饭", shop:"万家小厨泰华店"},
+            {food:"酸菜肉丝炒面", shop:"万家小厨泰华店"},
+            {food:"广式腊味炒饭", shop:"万家小厨泰华店"},
+            {food:"菌菇肥牛铁板饭", shop:"万家小厨泰华店"},
+            {food:"番茄鸡蛋炒面", shop:"万家小厨泰华店"},
+            // 如意馄饨(松陵公园店) (20)
+            {food:"荠菜鲜肉大馄饨", shop:"如意馄饨(松陵公园店)"},
+            {food:"香菇鸡肉馄饨", shop:"如意馄饨(松陵公园店)"},
+            {food:"蛋黄虾仁馄饨", shop:"如意馄饨(松陵公园店)"},
+            {food:"干拌鲜肉小馄饨", shop:"如意馄饨(松陵公园店)"},
+            {food:"三鲜骨汤面", shop:"如意馄饨(松陵公园店)"},
+            {food:"雪菜肉丝汤面", shop:"如意馄饨(松陵公园店)"},
+            {food:"大排阳春面", shop:"如意馄饨(松陵公园店)"},
+            {food:"爆鱼苏式汤面", shop:"如意馄饨(松陵公园店)"},
+            {food:"鲜肉小笼汤包", shop:"如意馄饨(松陵公园店)"},
+            {food:"葱油饼单人份", shop:"如意馄饨(松陵公园店)"},
+            {food:"青菜香菇素馄饨", shop:"如意馄饨(松陵公园店)"},
+            {food:"牛肉清汤面", shop:"如意馄饨(松陵公园店)"},
+            {food:"菌菇鲜鸡汤馄饨", shop:"如意馄饨(松陵公园店)"},
+            {food:"荷包蛋拌面", shop:"如意馄饨(松陵公园店)"},
+            {food:"红烧牛肉小馄饨", shop:"如意馄饨(松陵公园店)"},
+            {food:"笋丁鲜肉馄饨", shop:"如意馄饨(松陵公园店)"},
+            {food:"青菜大排面", shop:"如意馄饨(松陵公园店)"},
+            {food:"玉米鲜肉馄饨", shop:"如意馄饨(松陵公园店)"},
+            {food:"鲜菇瘦肉汤面", shop:"如意馄饨(松陵公园店)"},
+            {food:"萝卜丝酥饼套餐", shop:"如意馄饨(松陵公园店)"},
+            // 喜赞·轻食·健康餐 (10)
+            {food:"香煎鸡胸肉杂粮饭", shop:"喜赞·轻食·健康餐"},
+            {food:"牛肉时蔬沙拉碗", shop:"喜赞·轻食·健康餐"},
+            {food:"虾仁藜麦便当", shop:"喜赞·轻食·健康餐"},
+            {food:"奥尔良鸡腿杂粮碗", shop:"喜赞·轻食·健康餐"},
+            {food:"金枪鱼蔬菜沙拉", shop:"喜赞·轻食·健康餐"},
+            {food:"清蒸巴沙鱼套餐", shop:"喜赞·轻食·健康餐"},
+            {food:"紫薯鸡胸便当", shop:"喜赞·轻食·健康餐"},
+            {food:"豆腐菌菇素轻食饭", shop:"喜赞·轻食·健康餐"},
+            {food:"肥牛蔬菜杂粮饭", shop:"喜赞·轻食·健康餐"},
+            {food:"鸡蛋果蔬三明治套餐", shop:"喜赞·轻食·健康餐"},
+            // 新吴江菜馆（流虹老店） (15)
+            {food:"本帮红烧肉单人饭", shop:"新吴江菜馆(流虹老店)"},
+            {food:"清蒸鲈鱼单人套餐", shop:"新吴江菜馆(流虹老店)"},
+            {food:"笋干烧肉盖饭", shop:"新吴江菜馆(流虹老店)"},
+            {food:"荷塘小炒套餐", shop:"新吴江菜馆(流虹老店)"},
+            {food:"平菇肉片盖饭", shop:"新吴江菜馆(流虹老店)"},
+            {food:"白灼生菜配牛腩饭", shop:"新吴江菜馆(流虹老店)"},
+            {food:"丝瓜炒蛋盖饭", shop:"新吴江菜馆(流虹老店)"},
+            {food:"土豆炖牛腩套餐", shop:"新吴江菜馆(流虹老店)"},
+            {food:"盐水虾单人简餐", shop:"新吴江菜馆(流虹老店)"},
+            {food:"菌菇炖土鸡单人份", shop:"新吴江菜馆(流虹老店)"},
+            {food:"家常雪菜烧豆腐", shop:"新吴江菜馆(流虹老店)"},
+            {food:"莴笋干炒腊肉(微咸不辣)", shop:"新吴江菜馆(流虹老店)"},
+            {food:"玉米排骨汤套餐", shop:"新吴江菜馆(流虹老店)"},
+            {food:"青椒土豆丝牛肉饭", shop:"新吴江菜馆(流虹老店)"},
+            {food:"百叶包肉盖浇饭", shop:"新吴江菜馆(流虹老店)"},
+            // 补充至120项 (新增15项 来自流虹路周边热门外卖)
+            {food:"招牌猪软骨拉面", shop:"一乐拉面·泰华店"},
+            {food:"日式肥牛饭", shop:"一乐拉面·泰华店"},
+            {food:"韩式石锅拌饭", shop:"韩宫宴·流虹路店"},
+            {food:"泡菜五花肉盖饭", shop:"韩宫宴·流虹路店"},
+            {food:"香辣鸡翅煲仔饭", shop:"煲仔王·流虹路店"},
+            {food:"腊味双拼煲仔饭", shop:"煲仔王·流虹路店"},
+            {food:"金汤酸菜鱼米饭", shop:"鱼小厨·流虹路店"},
+            {food:"水煮肉片套餐", shop:"川味观·流虹路店"},
+            {food:"麻婆豆腐盖饭", shop:"川味观·流虹路店"},
+            {food:"宫保鸡丁盖饭", shop:"川味观·流虹路店"},
+            {food:"蒜香排骨饭", shop:"好味来·流虹路店"},
+            {food:"椒盐鸡柳炒饭", shop:"好味来·流虹路店"},
+            {food:"黑椒牛柳炒面", shop:"好味来·流虹路店"},
+            {food:"番茄鱼片汤面", shop:"面面俱到·流虹路店"},
+            {food:"酸汤肥牛面", shop:"面面俱到·流虹路店"}
+        ];
+
+        // 确保正好120项
+        console.assert(foodList.length === 120, '美食数量必须为120');
+
+        // ---------- 画布绘制 ----------
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const centerX = 300, centerY = 300, radius = 280;
+        const total = foodList.length;
+        const angleStep = (2 * Math.PI) / total;
+
+        // 配色 (尽量鲜明)
+        const colors = [
+            '#F8B4B4','#B4D9B4','#B4C7E7','#E8C9A0','#D4A5C9','#A8D8D8','#F5CBA7','#C7B8E0','#F0B8A8','#B8D4B8',
+            '#F7C6C6','#C1D9C1','#B8CCE8','#E8D0A8','#D8B8D0','#A8D4D4','#F5D0B0','#C8B8E0','#F0C0B0','#C1D8C1',
+            '#FAC8C8','#C5DDC5','#BED0EC','#ECD4A8','#DCBED4','#ACD8D8','#F5D4B8','#CCBEE0','#F0C4B8','#C5DCC5',
+            '#FCCCCC','#C9DFC9','#C2D4EE','#F0D8AC','#E0C2D8','#B0DCDC','#F5D8BC','#D0C2E4','#F0C8BC','#C9DEC9'
+        ];
+
+        function drawWheel() {
+            ctx.clearRect(0, 0, 600, 600);
+            for (let i = 0; i < total; i++) {
+                const startAngle = i * angleStep;
+                const endAngle = startAngle + angleStep;
+                // 填充扇形
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+                ctx.closePath();
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.fill();
+                ctx.strokeStyle = '#f7f3ef';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                // 绘制文字 (自适应旋转)
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(startAngle + angleStep / 2);
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                const text = foodList[i].food;
+                const fontSize = text.length > 6 ? 13 : 15;
+                ctx.font = `500 ${fontSize}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+                ctx.fillStyle = '#1f1f1f';
+                ctx.shadowColor = 'rgba(255,255,240,0.7)';
+                ctx.shadowBlur = 4;
+                // 文字位置在半径60%处
+                const textRadius = radius * 0.65;
+                ctx.fillText(text, textRadius, 0);
+                ctx.restore();
+            }
+            // 中心装饰圆
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 24, 0, 2 * Math.PI);
+            ctx.fillStyle = '#faf8f6';
+            ctx.fill();
+            ctx.strokeStyle = '#d0c8c0';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+        }
+        drawWheel();
+
+        // ---------- 转盘逻辑 ----------
+        let currentRotate = 0;
+        let spinning = false;
+
+        const spinBtn = document.getElementById('spinBtn');
+        const foodDisplay = document.getElementById('foodDisplay');
+        const shopDisplay = document.getElementById('shopDisplay');
+
+        function spinWheel() {
+            if (spinning) return;
+            spinning = true;
+            spinBtn.disabled = true;
+            foodDisplay.textContent = '··· 转起来 ···';
+            shopDisplay.textContent = '🎡 美味正在跳跃';
+
+            // 随机目标: 6~9圈 + 随机角度
+            const extraRounds = 6 + Math.random() * 4;
+            const extraAngle = Math.random() * 2 * Math.PI;
+            const delta = extraRounds * 2 * Math.PI + extraAngle;
+            currentRotate += delta;
+
+            // 应用旋转 (css 单位deg)
+            const deg = currentRotate * (180 / Math.PI);
+            canvas.style.transform = `rotate(${deg}deg)`;
+
+            // 6秒后停止
+            setTimeout(() => {
+                // 计算最终指向 (指针在上方, 即 -90° 方向)
+                const normalized = currentRotate % (2 * Math.PI);
+                // 指针方向是 12点钟方向 = -PI/2 , 但canvas坐标系中 0度是右侧, 所以指针指向的角度 = -PI/2
+                // 我们计算扇区索引: 从指针方向逆时针到扇区起始边
+                let pointerAngle = (3 * Math.PI) / 2; // 270° 指向正上方
+                let angleDiff = (pointerAngle - normalized + 2 * Math.PI) % (2 * Math.PI);
+                let index = Math.floor(angleDiff / angleStep);
+                // 边缘保护
+                if (index >= total) index = total - 1;
+                const result = foodList[index];
+                foodDisplay.textContent = result.food;
+                shopDisplay.textContent = '🏠 ' + result.shop;
+
+                spinning = false;
+                spinBtn.disabled = false;
+            }, 6000);
+        }
+
+        spinBtn.addEventListener('click', spinWheel);
+        // 点击转盘也可触发
+        canvas.addEventListener('click', spinWheel);
+
+        // 触摸优化
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            spinWheel();
+        }, { passive: false });
+        spinBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            spinWheel();
+        }, { passive: false });
+
+        // 初始化显示一条
+        const initIdx = Math.floor(Math.random() * total);
+        foodDisplay.textContent = foodList[initIdx].food;
+        shopDisplay.textContent = '🏠 ' + foodList[initIdx].shop;
+    })();
+</script>
+</body>
+</html>
